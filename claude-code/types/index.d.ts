@@ -1,4 +1,4 @@
-export type Mood = 'greet' | 'think' | 'error' | 'dj'
+export type Mood = 'greet' | 'think' | 'error' | 'dj' | 'sleep' | 'bloom'
 
 /** What a media player (Spotify, a browser, VLC…) reports as playing, over MPRIS. */
 export type Track = { title: string; artist: string; player: string }
@@ -11,6 +11,7 @@ declare module 'claude-code' {
       music: Track | null
       /** the DJ animation's beat counter, ticking only while music plays */
       beat: number
+      context: number | null
     }
   }
 }

@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import type { Mood, Track } from '../types'
 import { makeColors } from './make-colors.js'
@@ -16,6 +16,7 @@ const TOKEN: Record<string, string> = {
 }
 
 // ---------- Ouro (original mascot), same art as ~/.config/cosmos/mascot ----------
+const GRASS = '{m} ,\\,,/,,{0}|{m},,,,,,,{0}|{m},,\\,/,,{0}|{m},,,{0}'
 const BODY = [
   '       {m}.-~~~~~~~-.{0}',
   '      {m}({0} {r}✿{0} {m}~ ~ ~{0} {r}✿{0} {m}){0}',
@@ -25,7 +26,7 @@ const BODY = [
   '       \\_________/',
   "     {m}~~~{0}|   {g}✶{0}   |{m}~~~{0}  {e}.-^-.{0}",
   "        |       |     {e}'-{0}|{e}-'{0}",
-  '{m} ,\\,,/,,{0}|{m},,,,,,,{0}|{m},,\\,/,,{0}|{m},,,{0}',
+  GRASS,
   '{o}════════════════════════════{0}',
   '{R}       /|\\     /|\\{0}',
   '{R}      / | \\   / | \\{0}',
@@ -43,6 +44,14 @@ const MOODS: Record<Exclude<Mood, 'dj'>, { top: string[]; eyes: string; mouth: s
   error: {
     top: ['  {s}☽{0}       {w}, | ,{0}', "        {w}' ,\\|/, '{0}", '            {w}|{0}'],
     eyes: '      |   {e}×{0}   {e}×{0}   |', mouth: '      |    {e}o{0}      |  {e}!{0}', face: '(×o×)',
+  },
+  sleep: {
+    top: ['  {s}☽{0}  {v}z{0}   {m}, | ,{0}', "        {m}' ,\\|/, '{0} {v}Z{0}", '            {m}|{0}'],
+    eyes: '      |   {g}-{0}   {g}-{0}   |', mouth: '      |    {g}ω{0}      |  {d}zz{0}', face: '(-ω-) zz',
+  },
+  bloom: {
+    top: ['  {g}✦{0}  {r}✿{0}   {m}\\ | /{0} {r}❀{0}', "        {m}'-.\\|/.-'{0} {r}✿{0}", '            {m}|{0}'],
+    eyes: '      |   {g}◠{0}   {g}◠{0}   |', mouth: '      |   ‿‿‿‿    |  {t}\\o/{0}', face: '✿(◠‿◠)✿',
   },
 }
 const art = (mood: Mood, beat = 0): string[] => {
@@ -172,6 +181,87 @@ const moonPhase = (ms: number): string => {
   return PHASES[Math.floor((age * 8 + 15) / 30) % 8] ?? 'moon'
 }
 
+// The mod uses the northern calendar. Dates and times are local, as in sky.sh.
+const monthDay = (date: Date): number => (date.getMonth() + 1) * 100 + date.getDate()
+const season = (ms: number) => {
+  const day = monthDay(new Date(ms))
+  return day >= 1221 || day < 320 ? 'winter' : day < 621 ? 'spring' : day < 922 ? 'summer' : 'autumn'
+}
+const FESTIVALS: Partial<Record<number, [string, string]>> = {
+  1221: ['yule', 'the sun is reborn'], 201: ['imbolc', 'first stirrings under the snow'],
+  320: ['ostara', 'day and night in balance'], 501: ['beltane', 'the fire of blossoming'],
+  621: ['litha', 'the sun at its height'], 801: ['lughnasadh', 'the first harvest'],
+  922: ['mabon', 'balance before the dark'], 1031: ['samhain', 'the veil is thin'],
+}
+const festival = (ms: number): string => {
+  const date = new Date(ms)
+  const today = FESTIVALS[monthDay(date)]
+  if (today) return `✶ ${today[0]} · ${today[1]}`
+  date.setDate(date.getDate() + 1)
+  const tomorrow = FESTIVALS[monthDay(date)]
+  if (!tomorrow) return ''
+  const [name, text] = tomorrow
+  return `✶ ${name} eve · ${name === 'yule' ? 'the longest night' : text}`
+}
+const PLANETS = ['☉ sun', '☽ moon', '♂ mars', '☿ mercury', '♃ jupiter', '♀ venus', '♄ saturn']
+const planetDay = (ms: number): string => `${PLANETS[new Date(ms).getDay()]}'s day`
+const isNight = (ms: number): boolean => new Date(ms).getHours() < 5
+const quoteOfDay = (ms: number): [string, string] => {
+  const day = Math.floor((ms - new Date(ms).getTimezoneOffset() * 60000) / 86400000)
+  return QUOTES[((day % QUOTES.length) + QUOTES.length) % QUOTES.length] ?? QUOTES[0]!
+}
+const SEASON_ACCENT = { winter: '{s}❄{0}', spring: '{r}❀{0}', summer: '{g}☼{0}', autumn: '{w}❧{0}' }
+const seasonalArt = (lines: string[], timeOfYear: ReturnType<typeof season>): string[] =>
+  lines.map((line, i) => i === 0 ? `${line} ${SEASON_ACCENT[timeOfYear]}`
+    : timeOfYear === 'winter' && line === GRASS ? line.replace(/\{m\}/g, '{s}') : line)
+
+const reactionMood = (stored: Mood, track: Track | null): Mood | undefined =>
+  stored === 'error' ? 'error' : track ? 'dj' : stored === 'bloom' ? 'bloom' : undefined
+const contextMoon = (percent: number): string =>
+  percent < 13 ? '○' : percent < 38 ? '☽' : percent < 63 ? '◐' : percent < 88 ? '◕' : '●'
+const GIT_COMMIT = /\bgit\s+commit\b/
+const TEST_RUNNER = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test|pytest|cargo\s+test|go\s+test|make\s+test|vitest|jest)\b/
+
+// ---------- garden ----------
+const GARDEN_STAGES = ['seed', 'sprout', 'sapling', 'young tree', 'great tree']
+const gardenStage = (points: number): number =>
+  points >= 300 ? 4 : points >= 120 ? 3 : points >= 40 ? 2 : points >= 10 ? 1 : 0
+const cosmosFile = async ($: EngineInterface, file: string): Promise<string | undefined> => {
+  const home = await $.env.get('HOME')
+  return home ? `${home}/.config/cosmos/${file}` : undefined
+}
+const gardenPoints = (text: string): number => {
+  try {
+    const points = (JSON.parse(text) as { points?: unknown } | null)?.points
+    return typeof points === 'number' && Number.isSafeInteger(points) && points >= 0 ? points : 0
+  } catch { return 0 }
+}
+const gardenLine = async ($: EngineInterface): Promise<string> => {
+  const path = await cosmosFile($, 'garden.json').catch(() => undefined)
+  const points = path ? gardenPoints(await $.fs.read(path).catch(() => '')) : 0
+  return `garden: ${GARDEN_STAGES[gardenStage(points)]} (${points} pts)`
+}
+const growGarden = async ($: EngineInterface, added: number): Promise<void> => {
+  try {
+    const path = await cosmosFile($, 'garden.json')
+    if (!path) return
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const stat = await $.fs.stat(path).catch(err => {
+        if (!/\bENOENT\b/.test(String(err))) throw err
+        return null
+      })
+      const points = (stat ? gardenPoints(await $.fs.read(path)) : 0) + added
+      const text = JSON.stringify({ points, stage: gardenStage(points), updated: await $.clock.now() })
+      const version = stat ? stat.version : 0
+      if (version === undefined) { await $.fs.write(path, text); return }
+      if ((await $.fs.write(path, text, { ifVersion: version })).isSet) return
+    }
+    $.ui.log('ouro could not update the garden after concurrent writes', { to: 'debug' })
+  } catch (err) {
+    $.ui.log(`ouro could not update the garden: ${String(err)}`, { to: 'debug' })
+  }
+}
+
 // ---------- desktop / mobile look ----------
 const { theme } = makeColors({
   label: 'Hermetic Cosmos',
@@ -192,6 +282,7 @@ const frame = atom({ plugin: 'hermetic-cosmos', key: 'frame' } as const, 0)
 const startedAt = atom({ plugin: 'hermetic-cosmos', key: 'startedAt' } as const, 0)
 const music = atom({ plugin: 'hermetic-cosmos', key: 'music' } as const, null as Track | null)
 const beat = atom({ plugin: 'hermetic-cosmos', key: 'beat' } as const, 0)
+const context = atom({ plugin: 'hermetic-cosmos', key: 'context' } as const, null as number | null)
 
 // a seed sprouting into a flower, then the moon turning, in place of Claude's orange star
 const GLYPHS: [string, string][] = [
@@ -204,8 +295,46 @@ const fmt = (ms: number): string => {
   return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${sec % 60}s`
 }
 
+// ---------- wallpaper state: ~/.config/cosmos/state.json, read by ouro-sky ----------
+// at most one write every 2 s; changes during the cooldown fold into one fresh snapshot
+let working = false
+let stateDirty = false
+let stateBusy = false
+let stateDisabled = false
+async function flushState($: EngineInterface): Promise<void> {
+  stateBusy = true
+  stateDirty = false
+  try {
+    const path = await cosmosFile($, 'state.json')
+    if (path) {
+      const stored = await read($, mood)
+      const track = await read($, music)
+      const percent = await read($, context)
+      const updated = await $.clock.now()
+      const effective = reactionMood(stored, track) ?? (isNight(updated) ? 'sleep' : working ? 'think' : 'greet')
+      await $.fs.write(path, JSON.stringify({ mood: effective, music: track, context: percent, updated, source: 'claude-code' }))
+      $.clock.after(2000, () => {
+        if (stateDirty) void flushState($)
+        else stateBusy = false
+      })
+      return
+    }
+  } catch (err) {
+    stateDisabled = true
+    $.ui.log(`ouro could not write the wallpaper state: ${String(err)}`, { to: 'debug' })
+  }
+  stateBusy = false
+}
+function queueState($: EngineInterface): void {
+  if (stateDisabled) return
+  stateDirty = true
+  if (!stateBusy) void flushState($)
+}
+
 export const register: Register = on => {
-  let quoteIdx = 0
+  let tick: { cancel(): void } | undefined
+  const stopTick = () => { tick?.cancel(); tick = undefined; working = false }
+
 
   // ---- music watch: poll the players every 3s; while one plays, the beat ticks and Ouro DJs ----
   let poll: { cancel(): void } | undefined
@@ -213,23 +342,28 @@ export const register: Register = on => {
   let polling = false
 
   on('session.start', async ($, e, next) => {
-    const now = await $.clock.now()
-    quoteIdx = Math.floor(now / 1000) % QUOTES.length
     await update($, mood, () => 'greet' as Mood)
+    queueState($)
 
     const check = async () => {
       if (polling) return
       polling = true
       try {
         const track = await nowPlaying((argv, init) => $.process.run(argv, init))
-        if (!sameTrack(await read($, music), track)) await update($, music, () => track)
+        if (!sameTrack(await read($, music), track)) {
+          await update($, music, () => track)
+          queueState($)
+        }
         if (track && !groove) groove = $.clock.every(450, () => { void update($, beat, n => (n + 1) % 10000) })
         if (!track && groove) { groove.cancel(); groove = undefined }
       } catch (err) {
         // no busctl / no session bus: stop asking, stay idle
         poll?.cancel(); poll = undefined
         groove?.cancel(); groove = undefined
-        await update($, music, () => null)
+        if (await read($, music)) {
+          await update($, music, () => null)
+          queueState($)
+        }
         $.ui.log(`ouro can't hear the music here: ${String(err)}`, { to: 'debug' })
       } finally {
         polling = false
@@ -243,7 +377,20 @@ export const register: Register = on => {
     } catch (err) {
       $.ui.log(String(err))
     }
-    await $.command.register({ name: 'ouro', description: 'Say hi to Ouro (try: /ouro think, /ouro error, /ouro dj)' })
+    await $.command.register({ name: 'ouro', description: 'Say hi to Ouro (try: /ouro think, /ouro error, /ouro dj, /ouro sleep, /ouro bloom)' })
+    return next(e)
+  })
+
+  on('session.measure', async ($, e, next) => {
+    const percent = e.context.percent ?? null
+    try {
+      if (percent !== await read($, context)) {
+        await update($, context, () => percent)
+        queueState($)
+      }
+    } catch (err) {
+      $.ui.log(`ouro could not record context: ${String(err)}`, { to: 'debug' })
+    }
     return next(e)
   })
 
@@ -251,21 +398,27 @@ export const register: Register = on => {
   on('ui.render', { component: 'Welcome' }, async ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
     const track = await read($, music)
-    const lines = track ? art('dj', await read($, beat)) : art('greet')
-    const [q, who] = QUOTES[quoteIdx] ?? QUOTES[0]!
-    const phase = moonPhase(await $.clock.now())
+    const now = await $.clock.now()
+    const timeOfYear = season(now)
+    const base = track ? art('dj', await read($, beat)) : art(isNight(now) ? 'sleep' : 'greet')
+    const lines = seasonalArt(base, timeOfYear)
+    const [q, who] = quoteOfDay(now)
+    const fest = festival(now)
     const side: Seg[][] = [
       [],
       [{ text: '✡  AS ABOVE, SO BELOW  ✡', color: C.gold }],
       [],
       [{ text: `Claude Code v${e.props.version}`, color: C.parchment }, { text: `  ·  ${e.props.model}`, color: C.dim }],
       [{ text: e.props.cwd, color: C.dim }],
-      [{ text: `☽ ${phase}`, color: C.silver }],
+      [{ text: `☽ ${moonPhase(now)}`, color: C.silver }],
+      [{ text: `${planetDay(now)}  ·  ${timeOfYear}`, color: C.dim }],
+      ...(fest ? [[{ text: fest, color: C.gold }]] : []),
       track ? [{ text: '♪ ', color: C.violet }, { text: track.title, color: C.teal }, { text: track.artist ? ` — ${track.artist}` : '', color: C.dim }] : [],
       who === 'ouro'
         ? [{ text: 'ouro: ', color: C.teal }, { text: q, color: C.dim }]
         : [{ text: `“${q}”`, color: C.rose }],
-      who === 'ouro' ? [] : [{ text: `    — ${who}`, color: C.dim }],
+      ...(who === 'ouro' ? [] : [[{ text: `    — ${who}`, color: C.dim }]]),
+      [{ text: await gardenLine($), color: C.dim }],
     ]
     return (
       <Box flexDirection="row" gap={4}>
@@ -289,19 +442,23 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const track = await read($, music)
     const stored = await read($, mood)
-    // working wins, then a fresh error, then the decks while music plays, then idle
-    const m: Mood = e.props.isWorking ? 'think' : stored === 'error' ? 'error' : track ? 'dj' : stored
-    const phase = moonPhase(await $.clock.now())
+    const now = await $.clock.now()
+    const percent = await read($, context)
+    const idle = stored === 'greet' && isNight(now) ? 'sleep' : stored
+    const m = e.props.isWorking ? 'think' : reactionMood(stored, track) ?? idle
+    const planet = planetDay(now).split(' ')[0]
     const faceColor = m === 'error' ? C.ember : m === 'think' ? C.violet : m === 'dj' ? C.teal : C.moss
     const face = m === 'dj' ? djFace(await read($, beat)) : MOODS[m].face
     const said = m === 'error' ? 'stuff composts. stuff grows back.' : m === 'think' ? 'growing…'
-      : m === 'dj' && track ? `spinning ${track.title}${track.artist ? ` — ${track.artist}` : ''}` : 'all is one, bro'
+      : m === 'dj' && track ? `spinning ${track.title}${track.artist ? ` — ${track.artist}` : ''}`
+      : m === 'bloom' ? 'it grew!' : m === 'sleep' ? "it's late, bro. the moon's got this." : 'all is one, bro'
     return (
       <Box>
         <Text>
           <Text color={C.gold}>△ as above </Text>
           <Text color={C.dim}>⟡ </Text>
-          <Text color={C.silver}>☽ {phase} </Text>
+          <Text color={C.silver}>☽ {moonPhase(now)} · {planet} </Text>
+          {percent !== null && <Text color={percent >= 88 ? C.gold : C.silver}>· {contextMoon(percent)} {percent}% </Text>}
           <Text color={C.dim}>⟡ </Text>
           <Text color={faceColor}>ouro {face} </Text>
           <Text color={C.dim} italic>{said}</Text>
@@ -362,11 +519,10 @@ export const register: Register = on => {
     )
   })
 
-  let tick: { cancel(): void } | undefined
-  const stopTick = () => { tick?.cancel(); tick = undefined }
-
   on('turn.complete', async ($, e, next) => {
     stopTick()
+    queueState($)
+    await growGarden($, 1)
     return next(e)
   })
 
@@ -379,8 +535,19 @@ export const register: Register = on => {
   // Ouro reacts to tool results: wilts on an error, perks up on success
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
-    const failed = ran.deny === undefined && ran.isError === true
-    await update($, mood, () => (failed ? 'error' : 'greet') as Mood)
+    if (ran.deny !== undefined) return ran
+    const failed = ran.isError === true
+    const command = !failed && e.tool === 'Bash' ? e.command : ''
+    const commit = GIT_COMMIT.test(command)
+    const blooms = commit || TEST_RUNNER.test(command)
+    let changed = false
+    await update($, mood, stored => {
+      const current = failed ? 'error' : blooms || stored === 'bloom' ? 'bloom' : 'greet'
+      changed = current !== stored
+      return current
+    })
+    if (changed) queueState($)
+    if (commit) await growGarden($, 5)
     return ran
   })
 
@@ -391,15 +558,17 @@ export const register: Register = on => {
     await update($, startedAt, () => t0)
     stopTick()
     tick = $.clock.every(120, () => { void update($, frame, n => (n + 1) % 10000) })
+    working = true
+    queueState($)
     return next(e)
   })
 
   on('command.run', { command: 'ouro' }, async ($, e) => {
     const arg = e.args.trim()
-    const m: Mood = arg === 'think' || arg === 'error' || arg === 'dj' ? arg : 'greet'
-    const [q, who] = QUOTES[Math.floor((await $.clock.now()) / 1000) % QUOTES.length] ?? QUOTES[0]!
+    const m: Mood = arg === 'think' || arg === 'error' || arg === 'dj' || arg === 'sleep' || arg === 'bloom' ? arg : 'greet'
+    const [q, who] = quoteOfDay(await $.clock.now())
     const plain = art(m).map(l => l.replace(/\{[a-zA-Z0-9]\}/g, '')).join('\n')
     const line = who === 'ouro' ? `ouro: ${q}` : `“${q}” — ${who}`
-    return { text: `${plain}\n\n${line}`, isTextDisplayOnly: true }
+    return { text: `${plain}\n\n${line}\n${await gardenLine($)}`, isTextDisplayOnly: true }
   })
 }
