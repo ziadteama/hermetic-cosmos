@@ -79,6 +79,8 @@ while :; do
        (( now * 1000 - 10#${BASH_REMATCH[1]} <= 900000 )) &&
        [[ $state =~ $mood_re ]]; then
       mood=${BASH_REMATCH[1]}
+      # 'think' only lasts while Claude works: not worth a redraw
+      [[ $mood == think ]] && mood=greet
     fi
   fi
   stage=0
@@ -89,7 +91,7 @@ while :; do
 
   signature="bucket=$bucket season=$SKY_SEASON festival=$festival moon=$moon mood=$mood music=$music stage=$stage"
   (( dry_run )) && printf '%s\n' "$signature"
-  if (( once )) || { [[ $signature != "$last_signature" ]] && (( tick - last_render >= 20 )); }; then
+  if (( once )) || { [[ $signature != "$last_signature" ]] && (( tick - last_render >= 60 )); }; then
     if (( dry_run )); then
       printf 'Would render %sx%s to %s and set both wallpaper URIs\n' "$W" "$H" "$out"
     else

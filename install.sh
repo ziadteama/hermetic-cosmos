@@ -47,7 +47,11 @@ if ! command -v starship >/dev/null; then
   curl -fsSL -o "$TMP/s.tgz" https://github.com/starship/starship/releases/download/v1.20.1/starship-x86_64-unknown-linux-musl.tar.gz
   tar -xzf "$TMP/s.tgz" -C "$TMP"; install -m755 "$TMP/starship" "$HOME/.local/bin/starship"
 fi
-[[ -f "$HOME/.config/starship.toml" ]] && cp "$HOME/.config/starship.toml" "$C/backup/starship.toml.bak"
+# back up the person's own prompt once, never a Cosmos one from an earlier install
+if [[ -f "$HOME/.config/starship.toml" && ! -f "$C/backup/starship.toml.bak" ]] &&
+   ! grep -q "Hermetic Cosmos prompt" "$HOME/.config/starship.toml"; then
+  cp "$HOME/.config/starship.toml" "$C/backup/starship.toml.bak"
+fi
 cp "$HERE/terminal/starship.toml" "$HOME/.config/starship.toml"
 
 if command -v dconf >/dev/null && ! dconf dump /org/gnome/terminal/legacy/profiles:/ | grep -q "visible-name='Cosmos'"; then

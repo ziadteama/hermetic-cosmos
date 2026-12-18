@@ -8,7 +8,11 @@ ExecStart=%h/.config/cosmos/ouro-sky.sh
 Restart=on-failure
 RestartSec=30
 Nice=19
-MemoryMax=700M
+# only uses CPU and disk the rest of the system leaves idle, and never more than a quarter of one core
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+CPUQuota=25%
+MemoryMax=300M
 
 [Install]
 WantedBy=graphical-session.target
