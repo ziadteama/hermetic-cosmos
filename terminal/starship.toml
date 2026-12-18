@@ -38,7 +38,7 @@ style = "#7fa36b"
 
 [cmd_duration]
 min_time = 3000
-format = " [⟡](#a9a3b8) [☽ $duration]($style)"
+format = " [⟡](#a9a3b8) [☽ $duration]($style) [\\(-ω-\\)](#8a6bd1)"
 style = "#c0c8d8"
 
 [status]
@@ -48,4 +48,4 @@ style = "#e07a5f"
 
 [character]
 success_symbol = "[▽ ❯](bold #4fb3a9)"
-error_symbol = "[▽ ❯](bold #e07a5f)"
+error_symbol = "[▽ \\(×o×\\) ❯](bold #e07a5f)"
