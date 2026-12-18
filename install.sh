@@ -1,12 +1,26 @@
 #!/usr/bin/env bash
 # Hermetic Cosmos installer for Ubuntu/GNOME + bash. Safe to re-run.
-#   ./install.sh            terminal theme, prompt, Ouro greeting, wallpaper
-#   ./install.sh --no-desktop   skip wallpaper / dark mode
+#   ./install.sh [--no-desktop] [--live-wallpaper]
+#   --no-desktop       skip wallpaper and dark mode
+#   --live-wallpaper   enable the live wallpaper service (requires desktop setup)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; C="$HOME/.config/cosmos"; TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$C/backup" "$C/mascot" "$HOME/.local/bin" "$HOME/.local/share/fonts"
 say() { printf '\033[38;2;212;175;55m△\033[0m %s\n' "$*"; }
+
+no_desktop=0
+live_wallpaper=0
+for arg in "$@"; do
+  case $arg in
+    --no-desktop) no_desktop=1 ;;
+    --live-wallpaper) live_wallpaper=1 ;;
+  esac
+done
+if (( no_desktop && live_wallpaper )); then
+  say "Ignoring --live-wallpaper because --no-desktop was given"
+  live_wallpaper=0
+fi
 
 say "Backing up current settings to $C/backup"
 [[ -f "$C/backup/bashrc.bak" ]] || cp "$HOME/.bashrc" "$C/backup/bashrc.bak"
@@ -17,8 +31,9 @@ say "Backing up current settings to $C/backup"
 
 say "Copying Ouro, quotes and the greeting"
 cp "$HERE/terminal/greet.sh" "$HERE/terminal/live.sh" "$HERE/terminal/sky.sh" "$HERE/terminal/quotes.txt" "$C/"
+cp "$HERE/terminal/wallpaper.py" "$HERE/terminal/ouro-sky.sh" "$C/"
 cp "$HERE"/terminal/mascot/* "$C/mascot/"
-chmod +x "$C/greet.sh" "$C/live.sh"; ln -sf "$C/greet.sh" "$HOME/.local/bin/ouro"
+chmod +x "$C/greet.sh" "$C/live.sh" "$C/ouro-sky.sh"; ln -sf "$C/greet.sh" "$HOME/.local/bin/ouro"
 
 if ! fc-list | grep -q "JetBrainsMono Nerd Font"; then
   say "Installing JetBrainsMono Nerd Font"
@@ -67,13 +82,22 @@ fi
 RC
 fi
 
-if [[ "${1:-}" != "--no-desktop" ]] && command -v gsettings >/dev/null; then
+if (( ! no_desktop )) && command -v gsettings >/dev/null; then
   say "Drawing the wallpaper"
   python3 -I "$HERE/terminal/wallpaper.py" 3840 2400 "$C/wallpaper-4k.png" >/dev/null
   gsettings set org.gnome.desktop.background picture-uri "file://$C/wallpaper-4k.png"
   gsettings set org.gnome.desktop.background picture-uri-dark "file://$C/wallpaper-4k.png"
   gsettings set org.gnome.desktop.background picture-options zoom
   gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+fi
+
+if (( live_wallpaper )); then
+  unit_dir="$HOME/.config/systemd/user"
+  mkdir -p "$unit_dir"
+  cp "$HERE/terminal/systemd/ouro-sky.service" "$unit_dir/"
+  systemctl --user daemon-reload
+  systemctl --user enable --now ouro-sky.service
+  say "Enabled and started the Ouro live wallpaper service"
 fi
 
 say "Done. Open a new terminal to meet Ouro."

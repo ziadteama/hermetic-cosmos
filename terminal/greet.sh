@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Hermetic Cosmos greeting. Usage: greet.sh [greet|think|error|dj|sleep|bloom|live|quote]
+# Hermetic Cosmos greeting. Usage: greet.sh [greet|think|error|dj|sleep|bloom|live|quote|sky [--dry-run]]
 C="${COSMOS_DIR:-$HOME/.config/cosmos}"; M="$C/mascot"; mood="${1:-greet}"
 [[ $mood == live ]] && exec "$C/live.sh"   # Ouro stays on screen and reacts to your music
+[[ $mood == sky ]] && exec "$C/ouro-sky.sh" --once "${@:2}"
 
 if [[ $mood == quote && $# -gt 1 ]]; then
   entry=${3:-}

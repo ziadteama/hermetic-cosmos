@@ -24,6 +24,14 @@ if command -v dconf >/dev/null; then
   fi
 fi
 
+unit="$HOME/.config/systemd/user/ouro-sky.service"
+if [[ -f "$unit" ]]; then
+  say "Disabling the Ouro live wallpaper service"
+  systemctl --user disable --now ouro-sky.service
+  rm -f "$unit"
+  systemctl --user daemon-reload
+fi
+
 if [[ -f "$B/desktop.txt" ]] && command -v gsettings >/dev/null; then
   say "Restoring wallpaper and colour scheme"
   mapfile -t D < "$B/desktop.txt"
@@ -37,6 +45,7 @@ else rm -f "$HOME/.config/starship.toml"; fi
 rm -f "$HOME/.local/bin/ouro"
 
 say "Done. Open a new terminal."
-say "Left in place (remove by hand if you like):"
+say 'Left in place (remove by hand if you like), including ~/.config/cosmos/wallpaper-live-{a,b}.png and ${XDG_CACHE_HOME:-$HOME/.cache}/cosmos/wallpaper'
 say "  rm -rf ~/.config/cosmos ~/.local/share/fonts/JetBrainsMonoNF ~/.local/bin/starship && fc-cache -f"
+say '  rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/cosmos/wallpaper"'
 say "  claude plugin uninstall hermetic-cosmos"

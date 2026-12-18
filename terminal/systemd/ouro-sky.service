@@ -1,0 +1,14 @@
+[Unit]
+Description=Ouro live wallpaper
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.config/cosmos/ouro-sky.sh
+Restart=on-failure
+RestartSec=30
+Nice=19
+MemoryMax=700M
+
+[Install]
+WantedBy=graphical-session.target
