@@ -113,31 +113,32 @@ In the desktop app: click **+** next to the prompt box, then **Plugins** → **A
 ### In the terminal
 
 - **Cosmos profile.** A new gnome-terminal profile, set as the default, with the full 16-colour palette, JetBrainsMono Nerd Font and slight transparency. Your old profile is kept.
-- **Two-line prompt** (Starship):
-  - `△` gold shows the folder, git branch and changes
-  - `▽ ❯` teal is where you type, and turns ember with the exit code after a failed command
-- **Ouro's greeting.** Every new terminal shows Ouro, the date, the moon phase and a random line from the Emerald Tablet, Spinoza, Heraclitus, the Upanishads, Blake, Muir, or Ouro himself.
-- **`ouro` command.** `ouro`, `ouro think`, `ouro error` and `ouro dj` show his moods.
+- **Two-line prompt** (Starship): `△` gold shows the folder, git branch and changes; `▽ ❯` teal is where you type. After a failed command it shows `▽ (×o×) ❯` and the exit code; after a command that took over 3 s, the first line shows the time and a dozing Ouro: `☽ 12s (-ω-)`.
+- **Ouro's greeting.** Every new terminal shows Ouro, the date, real moon phase and a quote of the day. Seasons add an accent glyph (and snow in winter); Wheel of the Year festivals and the planetary day get their own lines. Between midnight and 05:00, Ouro sleeps.
+- **`ouro` command.** `ouro`, `ouro think`, `ouro error` and `ouro dj` show his moods. `ouro quote add "text|author"` adds a quote; `ouro sleep` and `ouro bloom` show those moods.
 - **DJ Ouro.** When music is playing (Spotify, a browser tab, VLC, any player that speaks MPRIS), a new terminal shows Ouro on two wooden decks, wearing a vine headband with flower ear cups.
-- **`ouro live`.** Keeps Ouro on screen and reacting: he DJs (records spinning, a hand to his headphones) while music plays and goes back to chilling within about 1.5 s of a pause. `q` leaves. It uses about 3% of one CPU core while open and nothing once closed.
+- **`ouro live`.** Keeps Ouro on screen and reacting: he DJs (records spinning, a hand to his headphones) while music plays and goes back to chilling within about 1.5 s of a pause; between midnight and 05:00 he naps. `q` leaves. It uses about 3% of one CPU core while open and nothing once closed.
 
 ### On the desktop
 
-- **Mirror wallpaper** (4K, drawn on your machine). A starry sky and crescent moon reflected in still water, with a gold and teal hexagram sitting on the horizon.
-- **Dark mode**, turned on.
+- **Ouro's Shore.** The wallpaper shows Ouro on a mossy shore, with the real moon phase, time-of-day sky, season and festivals.
+- **Live wallpaper (opt-in).** `install.sh --live-wallpaper` adds the `ouro-sky` user service. It re-renders only when something changes (about 0.8 s and 100 MB per render, nice 19), mirroring Ouro's Claude Code mood, music and garden. Run `ouro sky` to render once, or `ouro sky --dry-run` to preview without setting it.
+- **Dark mode**, turned on by the standard desktop install.
 
 ### In Claude Code
 
 | Where | What changes |
 | --- | --- |
-| Welcome screen | Ouro replaces the logo, with the moon phase and a quote |
-| Status line | `△ as above ⟡ ☽ full moon ⟡ ouro (◡‿◡) all is one, bro` |
+| Welcome screen | Ouro, the season, festival and planetary day, with the moon phase and a quote |
+| Status line | `△ as above ⟡ ☽ waxing gibbous · ♀ · ◐ 41% ⟡ ouro (◡‿◡) all is one, bro`: moon phase, planetary day, and a context moon (`○ ☽ ◐ ◕ ●` + %) that waxes as the context window fills |
+| Moods | Ouro blooms `✿(◠‿◠)✿` after a git commit or a passing test run, and sleeps `(-ω-) zz` between midnight and 05:00 |
+| Garden | Grows +1 a turn and +5 a commit: seed → sprout → sapling → young tree → great tree |
 | Working line | the orange star becomes a seed that sprouts, blooms and turns into the moon: *✿ ouro is asking the mushrooms… (14s)* |
 | End of a turn | *Bloomed for 12s*, *Composted for 1m 4s* instead of *Baked* |
 | Tool errors | Ouro wilts `(×o×)` until the next success |
 | Music playing | only while a player is playing: an animated DJ Ouro above the prompt (records spinning, one hand to his headphones, then the other) with the track and artist; the status line reads `ouro ♪(◠‿◠)♬ spinning <track>`. It stops when the music stops (checked every 3 s, Linux only) |
-| `/ouro` | shows Ouro's full art; `/ouro think`, `/ouro error`, `/ouro dj` |
-| Desktop app | a night-indigo and gold colour theme |
+| `/ouro` | shows Ouro's full art and his garden; `/ouro think`, `/ouro error`, `/ouro dj`, `/ouro sleep`, `/ouro bloom` |
+| Desktop app | A night-indigo and gold colour theme |
 
 ---
 
@@ -169,7 +170,10 @@ Using zsh, fish, KDE or macOS? The pieces still work, they just need wiring by h
 | Silence the greeting once | `COSMOS_QUIET=1 bash` |
 | Change the prompt | Edit `~/.config/starship.toml` |
 | Change Claude Code's words | Edit the `SPIN` (working line) and `DONE` (end of turn) lists in `claude-code/hooks/register.tsx` |
-| Redraw the wallpaper | `python3 terminal/wallpaper.py 3840 2400 ~/.config/cosmos/wallpaper-4k.png` |
+| Redraw the wallpaper | `python3 terminal/wallpaper.py 3840 2400 ~/.config/cosmos/wallpaper-4k.png` (add `--help` for live-scene options) |
+| Southern hemisphere | `COSMOS_HEMISPHERE=south` |
+| Random quote each terminal | `COSMOS_QUOTE=random` |
+| Wallpaper size | `COSMOS_WALL_SIZE` |
 
 Colour tokens you can use in mascot `.txt` files: `{g}` gold, `{t}` teal, `{v}` violet, `{s}` silver, `{r}` rose, `{e}` ember, `{m}` moss, `{w}` bark, `{o}` soil, `{R}` root, `{d}` dim, `{0}` reset.
 
@@ -221,6 +225,9 @@ hermetic-cosmos/
 │   ├── hooks/make-colors.js          desktop-app colour helper (vendored, do not edit)
 │   └── types/index.d.ts              the mod's state contract
 ├── terminal/
+│   ├── sky.sh                         shared season, festival and planet rules
+│   ├── ouro-sky.sh                    live wallpaper service and `ouro sky`
+│   ├── systemd/ouro-sky.service       opt-in user service
 │   ├── greet.sh                      Ouro + quote + moon phase
 │   ├── live.sh                       `ouro live`: animated Ouro that follows your music
 │   ├── mascot/ouro-*.txt             Ouro's moods (greet, think, error, dj), with colour tokens

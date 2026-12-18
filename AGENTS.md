@@ -41,12 +41,13 @@ git clone https://github.com/ziadteama/hermetic-cosmos ~/hermetic-cosmos   # ski
 In order, `install.sh`:
 
 1. backs up `~/.bashrc`, the gnome-terminal dconf tree and the wallpaper/colour-scheme keys to `~/.config/cosmos/backup/` (only the first time)
-2. copies `terminal/greet.sh`, `quotes.txt` and `mascot/*` to `~/.config/cosmos/`, and links `~/.local/bin/ouro`
+2. copies `terminal/greet.sh`, `sky.sh`, `wallpaper.py`, `ouro-sky.sh`, `quotes.txt` and `mascot/*` to `~/.config/cosmos/`, and links `~/.local/bin/ouro`
 3. installs JetBrainsMono Nerd Font v3.2.1 to `~/.local/share/fonts/JetBrainsMonoNF/`, if missing
 4. installs Starship v1.20.1 to `~/.local/bin/starship`, if missing, and copies `terminal/starship.toml` to `~/.config/starship.toml` (backing up an existing one)
 5. creates the **Cosmos** gnome-terminal profile and makes it the default, if no profile of that name exists
 6. appends the marked block to `~/.bashrc`, if not present
 7. unless `--no-desktop`: renders `~/.config/cosmos/wallpaper-4k.png` with `terminal/wallpaper.py`, sets it as the wallpaper, and sets `prefer-dark`
+8. only with `--live-wallpaper`: copies `terminal/systemd/ouro-sky.service` to `~/.config/systemd/user/` and enables it. It adds a background user service, so ask the person before passing this flag
 
 Then the Claude Code mod, if the person uses Claude Code:
 
@@ -68,6 +69,9 @@ starship --version
 gsettings get org.gnome.Terminal.ProfilesList default
 dconf dump /org/gnome/terminal/legacy/profiles:/ | grep -c "visible-name='Cosmos'"   # 1
 claude plugin list 2>/dev/null | grep -A2 hermetic-cosmos
+ouro sky --dry-run
+# If live wallpaper is enabled:
+systemctl --user status ouro-sky
 ```
 
 Then ask the person to open a new terminal window and confirm they see Ouro and the `△` / `▽` prompt, with no empty boxes. Report what you checked and what you couldn't, such as visuals you can't see.
@@ -79,7 +83,7 @@ Then ask the person to open a new terminal window and confirm they see Ouro and 
 claude plugin uninstall hermetic-cosmos
 ```
 
-`uninstall.sh` removes the `~/.bashrc` block (saving a copy first), deletes the Cosmos profile, and makes the remaining profile the default. It also restores the wallpaper, the colour scheme and `starship.toml` from the backups. It leaves the font, the Starship binary and `~/.config/cosmos/` in place, and prints the commands to remove them.
+`uninstall.sh` disables the `ouro-sky` service if enabled, then removes the `~/.bashrc` block (saving a copy first), deletes the Cosmos profile, and makes the remaining profile the default. It also restores the wallpaper, the colour scheme and `starship.toml` from the backups. It leaves the font, the Starship binary and `~/.config/cosmos/` in place, and prints the commands to remove them.
 
 ## Other systems
 
@@ -112,12 +116,17 @@ The terminal palette, ANSI 0 to 15:
 
 - **`greet.sh`** prints the art from `mascot/ouro-<mood>.txt`, or `custom.txt` if present, side by side with the date, the moon phase and a random line from `quotes.txt`.
   - `greet.sh live` (`ouro live`) runs `live.sh`: a redraw loop (0.45 s a frame, players asked every 1.5 s) over `ouro-dj.txt`, `ouro-dj-1..3.txt` and `ouro-greet.txt`. The frames are `djArt(0..3)` from the mod.
-  - Moods: `greet` (default), `think`, `error`, `dj`. With no argument it picks `dj` when an MPRIS player reports `Playing` (checked with `busctl`).
+  - Moods: `greet` (default), `think`, `error`, `dj`, `sleep` and `bloom`. With no argument it picks `dj` when an MPRIS player reports `Playing` (checked with `busctl`).
   - Colour tokens: `{g}` gold, `{t}` teal, `{v}` violet, `{s}` silver, `{r}` rose, `{e}` ember, `{m}` moss, `{w}` bark, `{o}` soil, `{R}` root, `{d}` dim, `{0}` reset.
   - Keep art lines under 32 visible characters so the right-hand column lines up.
 - **`quotes.txt`**: one `text|author` per line. The author `ouro` marks Ouro's own lines. Use short quotations only.
 - **`starship.toml`**: the first prompt line starts with `△`, and the `character` module draws `▽ ❯`.
-- **`wallpaper.py`** is deterministic (seeded): `python3 -I wallpaper.py <width> <height> <out.png>`.
+- **`sky.sh`** is the single source for season, festival and planetary-day rules. The Claude Code mod mirrors these rules for the northern hemisphere.
+- Moods include `sleep` and `bloom` as well as `greet`, `think`, `error` and `dj`. `COSMOS_HEMISPHERE=south` shifts the seasons and festivals for the southern hemisphere.
+- `COSMOS_DIR` selects the installed Cosmos directory and `COSMOS_NOW` sets the epoch time for testing.
+- **`wallpaper.py`** is deterministic (seeded): `python3 -I wallpaper.py <width> <height> <out.png>`. Its live-scene options include `--state`, `--garden`, `--music` and `--cache`; use `--help` for the full CLI flags.
+- The Claude Code mod writes `~/.config/cosmos/state.json`: `{ "mood": "...", "music": {"title":"","artist":"","player":""} | null, "context": 0-100 | null, "updated": <epoch ms>, "source": "claude-code" }`. The wallpaper service reads it.
+- The mod also writes `~/.config/cosmos/garden.json`: `{ "points": n, "stage": 0-4, "updated": <epoch ms> }`. Stages are seed, sprout (10), sapling (40), young tree (120) and great tree (300).
 
 After you change files in `terminal/`, copy them to `~/.config/cosmos/` (or re-run `install.sh`) so the live setup matches the repo.
 
@@ -136,7 +145,7 @@ All the behaviour is in `hooks/register.tsx`:
 | `tool.call` | sets the mood to `error` on a failed tool call, `greet` on success |
 | `command.run` `ouro` | `/ouro [think\|error\|dj]` |
 
-- State keys (`mood`, `frame`, `startedAt`, `music`, `beat`) are declared in `types/index.d.ts`. Add any new `$.state` key there too.
+- State keys (`mood`, `frame`, `startedAt`, `music`, `beat`, `context`) are declared in `types/index.d.ts`. Add any new `$.state` key there too.
 - The mod has its own copy of Ouro's art (`MOODS` / `BODY`, and `djArt` / `djMini` for the decks). Keep it in sync with `terminal/mascot/` when you change him. `ouro-dj.txt` is `djArt(0)`.
 
 Check every change before committing:
