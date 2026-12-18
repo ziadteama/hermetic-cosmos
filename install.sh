@@ -35,7 +35,7 @@ cp "$HERE/terminal/wallpaper.py" "$HERE/terminal/ouro-sky.sh" "$C/"
 cp "$HERE"/terminal/mascot/* "$C/mascot/"
 chmod +x "$C/greet.sh" "$C/live.sh" "$C/ouro-sky.sh"; ln -sf "$C/greet.sh" "$HOME/.local/bin/ouro"
 
-if ! fc-list | grep -q "JetBrainsMono Nerd Font"; then
+if ! fc-list | grep -c "JetBrainsMono Nerd Font" >/dev/null; then   # grep -q would break the pipe under pipefail
   say "Installing JetBrainsMono Nerd Font"
   curl -fsSL -o "$TMP/f.zip" https://github.com/ryanoasis/nerd-fonts/releases/download/v3.2.1/JetBrainsMono.zip
   unzip -oq "$TMP/f.zip" -d "$TMP/f"; mkdir -p "$HOME/.local/share/fonts/JetBrainsMonoNF"
