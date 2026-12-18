@@ -58,7 +58,7 @@ The theme follows the old Hermetic maxim from the Emerald Tablet: *that which is
 | **Colour** | Sun gold `#d4af37` | Nebula violet `#8a6bd1`, the soul | Earth teal `#4fb3a9` |
 | **Prompt** | `△` where you are | | `▽` where you type |
 | **Ouro** | a sprout reaching for the moon | Ouro himself | roots, with a star in the soil |
-| **Wallpaper** | a starry sky | a hexagram on the horizon | the sky reflected in still water |
+| **Wallpaper** | a starry sky | a world tree on the horizon, its roots mirrored below | the sky reflected in still water |
 
 The full palette:
 
@@ -174,6 +174,7 @@ Using zsh, fish, KDE or macOS? The pieces still work, they just need wiring by h
 | Southern hemisphere | `COSMOS_HEMISPHERE=south` |
 | Random quote each terminal | `COSMOS_QUOTE=random` |
 | Wallpaper size | `COSMOS_WALL_SIZE` |
+| Centre emblem | `COSMOS_EMBLEM=tree` (default), `ouroboros`, `eclipse`, `constellation` or `hexagram` |
 
 Colour tokens you can use in mascot `.txt` files: `{g}` gold, `{t}` teal, `{v}` violet, `{s}` silver, `{r}` rose, `{e}` ember, `{m}` moss, `{w}` bark, `{o}` soil, `{R}` root, `{d}` dim, `{0}` reset.
 

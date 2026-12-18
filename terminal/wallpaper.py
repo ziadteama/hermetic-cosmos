@@ -15,6 +15,7 @@ GOLD, LIGHT, TEAL, MINT = "#d4af37", "#ffe28a", "#4fb3a9", "#7fd1c8"
 PAPER, SILVER, ROSE, EMBER = "#ece6d6", "#c0c8d8", "#c77d9b", "#e07a5f"
 INK, MOSS, LEAF, BARK = "#181934", "#48775c", "#8fb963", "#995e45"
 MOODS = ("greet", "sleep", "think", "error", "dj", "bloom")
+EMBLEMS = ("ouroboros", "tree", "eclipse", "constellation", "hexagram")
 # Zenith, upper sky, horizon, distant and near water, nebula.
 SKIES = {
     "night": ((7, 6, 26), (26, 20, 64), (42, 31, 85),
@@ -164,7 +165,195 @@ def hexagram(image, hz, festival):
         image.paste(color, origin, mask.point(lambda v: v * alpha / 255))
 
 
-def render_base(w, h, bucket, season, festival):
+class Emblem:
+    """Supersampled light masks, in units of 1/800 height above the horizon."""
+
+    def __init__(self, image, hz, festival):
+        w, h = image.size
+        self.image = image
+        self.festival = festival
+        self.radius = max(1, round(min(h*.3, w*.48)))
+        self.unit = self.radius / 240
+        self.origin = (w//2 - self.radius, hz - self.radius)
+        self.water = (self.origin[0], hz + 1)
+        self.size = (2*self.radius, self.radius)
+        self.ink = Image.new("L", (1920, 960))
+        self.light = Image.new("L", self.ink.size)
+        self.draw = ImageDraw.Draw(self.ink)
+        self.highlights = ImageDraw.Draw(self.light)
+
+    @staticmethod
+    def xy(x, y):
+        return round(960 + 4*x), round(960 - 4*y)
+
+    def line(self, points, width=1, alpha=200):
+        self.draw.line([self.xy(*p) for p in points], alpha,
+                       max(1, round(width*4)), joint="curve")
+
+    def star(self, x, y, r):
+        x, y = self.xy(x, y)
+        self.draw.ellipse(box(x, y, 2.5*r), 230)
+        self.highlights.ellipse(box(x, y, 1.75*r), 220)
+        if r > 2:
+            self.highlights.polygon([(x+dx*r, y+dy*r) for dx, dy in
+                                     ((0,-6), (1,-1), (4,0), (1,1),
+                                      (0,6), (-1,1), (-4,0), (-1,-1))], 216)
+
+    def ouroboros(self):
+        # Distances along and across the coil, measured from the jaws.
+        def coil(s, offset):
+            a = .84 + s/133
+            return (133+offset)*math.sin(a), (133+offset)*math.cos(a)
+
+        def edge(s):
+            return 4.7 if s < -6 else .25 + 4.45*math.sin((s+6)*.0145)
+
+        # The tail narrows as it returns from the water into the open mouth.
+        for start, end in ((-325, -26), (-6, 103)):
+            for sign in (-1, 1):
+                self.line([coil(s, sign*edge(s)) for s in range(start, end+1)],
+                          1.15, 194 if sign == 1 else 155)
+            for s in range(start+3, end-2, 6):
+                k = edge(s)
+                self.line([coil(s, k*.83), coil(s+1.7, k*.33),
+                           coil(s+1.9, 0), coil(s, -k*.73)], .65, 119)
+                self.line([coil(s+2.5, k*.55), coil(s+3.5, k*.25)], .55, 94)
+
+        head = [(-26,4.7), (-21,5.6), (-16,8), (-11,8.3), (-6,6.8),
+                (2,4.5), (4,3), (3,1.6), (-3,1.1), (-11,-1), (-6,-1.2),
+                (2,-2.4), (1,-4), (-6,-6), (-14,-7), (-21,-5), (-26,-4.7)]
+        self.line([coil(*p) for p in head], 1.2, 220)
+        for path in [[(-23,4), (-16,5.5), (-11,5), (-6,3.5)],
+                     [(-21,-4), (-15,-3.5), (-11,-1)], [(-18,3), (-15,0), (-11,-1)]]:
+            self.line([coil(*p) for p in path], .75, 164)
+        self.draw.ellipse(box(*self.xy(*coil(0, 3.1)), 2.6), 211)
+        self.highlights.ellipse(box(*self.xy(*coil(-11, 2.3)), 7), 255)
+
+    def tree(self):
+        rng = random.Random(508)
+
+        def branch(x, y, angle, length, depth):
+            bend = rng.uniform(-.4, .4)
+            points = [(x, y)]
+            for i in range(5):
+                a = angle + bend*(i/4-.5)
+                x += math.sin(a)*length/5
+                y += math.cos(a)*length/5
+                points.append((x, y))
+            self.line(points, .65 + depth*.22, 152 + depth*12)
+            if depth:
+                for side in (-1, 1):
+                    branch(x, y, angle*.82 + bend*.5 + side*rng.uniform(.26, .75),
+                           length*rng.uniform(.56, .81), depth-1)
+            elif rng.random() < .29:
+                self.star(x, y, rng.uniform(1, 3))
+
+        # Sweep the main limbs out from a common, gently twisting trunk.
+        limbs = [
+            ((0,0), (-14,48), (12,76), (-2,107), -.22, 28, 3),
+            ((-4,25), (-3,65), (-48,43), (-71,72), -1.13, 33, 3),
+            ((-4,32), (1,63), (50,49), (66,82), 1.05, 32, 3),
+            ((-2.5,51), (-1,79), (-35,78), (-41,106), -.67, 25, 3),
+            ((.5,68), (7,95), (34,87), (38,113), .48, 28, 3),
+            ((-36,54), (-49,60), (-58,80), (-78,92), -.65, 20, 2),
+            ((35,59), (46,63), (49,85), (51,91), .12, 17, 2),
+        ]
+        for start, a, b, end, angle, length, depth in limbs:
+            points = []
+            for i in range(25):
+                t = i/24
+                points.append(tuple(p*(1-t)**3 + 3*q*t*(1-t)**2 + 3*r*t*t*(1-t) + s*t**3
+                                    for p, q, r, s in zip(start, a, b, end)))
+            self.line(points, 1.65, 200)
+            branch(*end, angle, length, depth)
+        for x, y, angle, length in [
+            (-58,61,-1.62,24), (-28,53,-.32,17), (-2,107,-.87,17),
+            (2,84,.16,24), (42,61,1.56,26), (66,82,.47,23),
+        ]:
+            branch(x, y, angle, length, 2)
+
+    def constellation(self):
+        fork, bud = (-7, 65), (3, 117)
+        paths = [
+            [(0,0), (4,32), fork, bud],
+            [fork, (-53,71), (-104,118), (-42,108), fork],
+            [fork, (28,113), (98,135), (65,85), fork],
+            [bud, (-17,146), (6,180), (20,151), bud],
+        ]
+        for path in paths:
+            self.line(path, .9, 124)
+        for x, y in dict.fromkeys(p for path in paths for p in path):
+            self.star(x, y, 3.6 if (x, y) in (fork, (6,180), (-104,118), (98,135)) else 2)
+
+    def eclipse(self):
+        rng = random.Random(618)
+        for _ in range(145):
+            a = rng.random()*math.pi
+            length = 105 + rng.random()**3*107
+            width = rng.uniform(.5, 2.5)
+            alpha = rng.randrange(25, 89)
+            for i in range(8):
+                radii = (102 + (length-102)*k/8 for k in (i, i+1))
+                self.line([(r*math.cos(a), r*math.sin(a)) for r in radii],
+                          width, round(alpha*(1-i/8)))
+        rays = self.ink.resize(self.size).filter(ImageFilter.GaussianBlur(2*self.unit))
+        self.image.paste(LIGHT, self.origin, rays)
+        self.draw.rectangle((0, 0, *self.ink.size), 0)
+        disc = box(*self.xy(0, 0), 408)
+        self.draw.ellipse(disc, 243)
+        self.image.paste("#0c0b22", self.origin, self.ink.resize(self.size))
+        self.draw.ellipse(disc, 0, 230, 6)
+        self.highlights.ellipse(disc, outline=145, width=3)
+
+        # The corona scatters into shorter glints towards the foreground.
+        glints = Image.new("L", self.ink.size)
+        draw = ImageDraw.Draw(glints)
+        for _ in range(210):
+            t = rng.random()**1.6
+            x = 960 + rng.gauss(0, 91 + t*59)
+            y = 800*t
+            width = rng.uniform(8, 120)*(1-.75*t)
+            draw.ellipse(box(x, y, width, rng.uniform(1, 3.6)),
+                         round(rng.uniform(75, 194)*(1-t**2)))
+        glints = glints.resize(self.size, Image.Resampling.LANCZOS)
+        self.image.paste(GOLD, self.water, glints.filter(ImageFilter.GaussianBlur(6*self.unit)))
+        self.image.paste(LIGHT, self.water, glints)
+
+    def reflect(self, mask):
+        reflected = mask.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+        rng = random.Random(71)
+        for y in range(4, 203, 9):
+            top = round((y+rng.uniform(-3, 3))*self.unit)
+            bottom = top + max(1, round(rng.uniform(1, 3)*self.unit))
+            band = (0, top, reflected.width, bottom)
+            strip = reflected.crop(band)
+            reflected.paste(0, band)
+            dx = round(rng.choice((-1, 1))*rng.uniform(2, 7)*self.unit)
+            reflected.paste(strip.point(lambda v: v*.62), (dx, top))
+        return reflected.filter(ImageFilter.GaussianBlur(.65*self.unit))
+
+    def paint(self, name):
+        getattr(self, name)()
+        ink = self.ink.resize(self.size, Image.Resampling.LANCZOS)
+        light = self.light.resize(self.size, Image.Resampling.LANCZOS)
+        glow = ink.filter(ImageFilter.GaussianBlur(5*self.unit))
+        glow = glow.point(lambda v: v * (3.2 if self.festival else 1.45))
+        if self.festival or name == "eclipse":
+            halo = ink.filter(ImageFilter.GaussianBlur(18*self.unit))
+            self.image.paste(GOLD, self.origin, halo.point(lambda v: v*4))
+        self.image.paste(GOLD, self.origin, glow)
+        self.image.paste(LIGHT if name == "eclipse" else GOLD, self.origin, ink)
+        self.image.paste(MINT if name == "ouroboros" else PAPER, self.origin, light)
+        if name != "eclipse":
+            mirror = self.reflect(ImageChops.lighter(ink, light))
+            water_glow = glow.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+            self.image.paste(TEAL, self.water, water_glow.point(lambda v: v*.55))
+            self.image.paste(MINT, self.water, mirror.point(lambda v: v*.65))
+            if name == "ouroboros":
+                self.image.paste(GOLD, self.water, mirror.point(lambda v: v*.2))
+
+
+def render_base(w, h, bucket, season, festival, emblem):
     hz = int(h*.56)
     image = gradient(w, h, hz, bucket, season)
     draw = ImageDraw.Draw(image, "RGBA")
@@ -187,14 +376,17 @@ def render_base(w, h, bucket, season, festival):
         draw.rectangle((x, y, x+width, y+s), (127, 209, 200, rng.randrange(10, 26)))
     for x in range(w):
         draw.point((x, hz), (212, 175, 55, int(230*(1-abs(2*x/w-1)))))
-    hexagram(image, hz, festival)
+    if emblem == "hexagram":
+        hexagram(image, hz, festival)
+    else:
+        Emblem(image, hz, festival).paint(emblem)
     return image
 
 
-def base_image(w, h, bucket, season, festival, cache):
+def base_image(w, h, bucket, season, festival, cache, emblem):
     if cache:
         cache.mkdir(parents=True, exist_ok=True)
-        path = cache / f"shore-{w}x{h}-{bucket}-{season}-{int(festival)}.png"
+        path = cache / f"shore-{w}x{h}-{bucket}-{season}-{int(festival)}-{emblem}.png"
         try:
             with Image.open(path) as cached:
                 if cached.size == (w, h) and cached.mode == "RGB":
@@ -203,7 +395,7 @@ def base_image(w, h, bucket, season, festival, cache):
                     return cached
         except OSError:
             pass
-    image = render_base(w, h, bucket, season, festival)
+    image = render_base(w, h, bucket, season, festival, emblem)
     if cache:
         temp = path.with_suffix(f".{os.getpid()}.tmp")
         try:
@@ -574,15 +766,19 @@ def main():
     parser.add_argument("--mood", choices=MOODS)
     parser.add_argument("--music", type=int, choices=(0, 1))
     parser.add_argument("--cache", type=Path)
+    parser.add_argument("--emblem", choices=EMBLEMS,
+                        default=os.getenv("COSMOS_EMBLEM") or "tree")
     parser.add_argument("--hemisphere", choices=("north", "south"),
                         default=os.getenv("COSMOS_HEMISPHERE", "north"))
     args = parser.parse_args()
+    if args.emblem not in EMBLEMS:
+        parser.error(f"invalid COSMOS_EMBLEM: {args.emblem!r}")
     if args.width < 1 or args.height < 2:
         parser.error("expected width >= 1 and height >= 2")
     local = datetime.fromtimestamp(args.now)
     bucket, season, festival = sky(local, args.hemisphere)
     mood, stage = scene_state(args, local)
-    image = base_image(args.width, args.height, bucket, season, festival, args.cache)
+    image = base_image(args.width, args.height, bucket, season, festival, args.cache, args.emblem)
     moon(image, args.now, args.hemisphere == "south", bucket)
     seasonal_water(image, season)
     shore = Shore(image)

@@ -124,7 +124,7 @@ The terminal palette, ANSI 0 to 15:
 - **`sky.sh`** is the single source for season, festival and planetary-day rules. The Claude Code mod mirrors these rules for the northern hemisphere.
 - Moods include `sleep` and `bloom` as well as `greet`, `think`, `error` and `dj`. `COSMOS_HEMISPHERE=south` shifts the seasons and festivals for the southern hemisphere.
 - `COSMOS_DIR` selects the installed Cosmos directory and `COSMOS_NOW` sets the epoch time for testing.
-- **`wallpaper.py`** is deterministic (seeded): `python3 -I wallpaper.py <width> <height> <out.png>`. Its live-scene options include `--state`, `--garden`, `--music` and `--cache`; use `--help` for the full CLI flags.
+- **`wallpaper.py`** is deterministic (seeded): `python3 -I wallpaper.py <width> <height> <out.png>`. Its live-scene options include `--state`, `--garden`, `--music`, `--cache` and `--emblem` (default `tree`, or `COSMOS_EMBLEM`); use `--help` for the full CLI flags.
 - The Claude Code mod writes `~/.config/cosmos/state.json`: `{ "mood": "...", "music": {"title":"","artist":"","player":""} | null, "context": 0-100 | null, "updated": <epoch ms>, "source": "claude-code" }`. The wallpaper service reads it.
 - The mod also writes `~/.config/cosmos/garden.json`: `{ "points": n, "stage": 0-4, "updated": <epoch ms> }`. Stages are seed, sprout (10), sapling (40), young tree (120) and great tree (300).
 
